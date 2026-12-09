@@ -2,28 +2,32 @@ import inspect
 import streamlit as st
 import pandas as pd
 import plotly.graph_objects as go
-from plotly.subplots import make_subplots
 from pathlib import Path
 
 BASE = Path(__file__).parent
 st.set_page_config(page_title="VoltGuard", page_icon="🔋", layout="wide")
 
-# ---------- look and feel ----------
 st.markdown("""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Fraunces:wght@400;600;700&family=DM+Sans:wght@400;500;600&display=swap');
 
-.stApp, .stApp p, .stApp label, .stApp h1, .stApp h2, .stApp h3, .stApp li,
+/* body text */
+.stApp, .stApp p, .stApp label, .stApp li,
 [data-testid="stMarkdownContainer"],
 [data-testid="stCaptionContainer"],
 [data-testid="stMetricLabel"],
-[data-testid="stMetricValue"],
 [data-testid="stMetricDelta"] {
-    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', sans-serif !important;
+    font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
     -webkit-font-smoothing: antialiased;
 }
 
-h1 { font-weight: 700; letter-spacing: -0.5px; }
+/* headings and the big numbers use the serif */
+.stApp h1, .stApp h2, .stApp h3,
+[data-testid="stMetricValue"], [data-testid="stMetricValue"] * {
+    font-family: 'Fraunces', Georgia, 'Times New Roman', serif !important;
+}
+
+h1 { font-weight: 600; letter-spacing: -0.5px; }
 h3 { font-weight: 600; letter-spacing: -0.2px; }
 
 [data-testid="stMetric"] {
@@ -38,7 +42,6 @@ h3 { font-weight: 600; letter-spacing: -0.2px; }
 </style>
 """, unsafe_allow_html=True)
 
-# ---------- shared settings ----------
 NAMES = {"LinearReg": "Linear regression", "Linear": "Linear regression",
          "RandomFOrest": "Random forest", "RandomForest": "Random forest", "Forest": "Random forest",
          "XGBR": "XGBoost", "XGBoost": "XGBoost"}
@@ -50,7 +53,7 @@ CELL_COLORS = {"B0005": "#00E5A0", "B0006": "#38BDF8", "B0007": "#FBBF24", "B001
 FALLBACK = ["#A78BFA", "#FB923C", "#34D399", "#60A5FA"]
 BASELINE_COLOR = "#64748B"
 
-PLOT_FONT = "-apple-system, BlinkMacSystemFont, SF Pro Text, Inter, Segoe UI, sans-serif"
+PLOT_FONT = "DM Sans, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif"
 GRID = "rgba(255,255,255,0.07)"
 
 
@@ -74,10 +77,9 @@ def show(fig):
     if _HAS_WIDTH:
         st.plotly_chart(fig, width="stretch")
     else:
-        show(fig)
+        st.plotly_chart(fig, use_container_width=True)
 
 
-# ---------- data loaders ----------
 @st.cache_data
 def load_degradation():
     df = pd.read_csv(BASE / "data" / "cleaned" / "processed.csv")
@@ -103,19 +105,6 @@ def load_scores():
     return out
 
 
-@st.cache_data
-def load_predictions():
-    p = BASE / "results" / "predictions.csv"
-    if not p.exists():
-        return None
-    d = pd.read_csv(p)
-    needed = {"testcell", "model", "cycle", "actual", "predicted"}
-    if not needed.issubset(d.columns):
-        return None
-    d["model"] = d["model"].map(lambda m: NAMES.get(m, m))
-    return d
-
-
 def baseline_for(src, choice):
     if src.empty:
         return None
@@ -125,11 +114,9 @@ def baseline_for(src, choice):
     return s.groupby("testcell")["baseline"].first().mean()
 
 
-# ---------- page ----------
 st.title("VoltGuard")
 st.caption("How four lithium-ion cells lose capacity over repeated charge and discharge cycles")
 
-# ===== 1. degradation =====
 df = load_degradation()
 
 summary = df.groupby("battery_id").agg(
@@ -159,7 +146,6 @@ st.caption("SOH = discharge capacity divided by the cell's own starting capacity
 
 st.divider()
 
-# ===== 2. model results =====
 st.subheader("How well do the models do on a battery they never saw?")
 scores = load_scores()
 
@@ -193,7 +179,7 @@ else:
         yaxis=dict(autorange="reversed"))
     show(fig2)
 
-    note = ("The grey bar is what you get by always guessing the average SOH of the training cells. ")
+    note = ("The lowest bar is what you get by always guessing the mean/average SOH of the training cells. ")
     nb = baseline_for(neural, choice)
     if nb is not None:
         note += (f"The neural networks (ANN, LSTM) are scored on windowed rows, "
@@ -202,7 +188,6 @@ else:
 
 st.divider()
 
-
 with st.expander("Limitations"):
     st.markdown("""
 - **Only four cells.** With so few test cells, a single cell can change which model looks best.
@@ -210,7 +195,7 @@ with st.expander("Limitations"):
   averaged 0.073 error in one run and 0.087 in another, so small gaps between them are noise.
 - **Different rows for neural models.** They read windows of 10 cycles, so each cell loses
   its first 9 cycles when they are scored.
-- **Linear regression was weak on B0007.** I did not test why.
+- **Linear regression was weak on B0007.** It was not tested why.
 - **This page shows saved validation results.** It is not a live predictor.
 """)
     st.caption("Data: NASA Prognostics Center of Excellence Li-ion battery aging dataset.")
